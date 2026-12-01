@@ -75,7 +75,10 @@ module MailboxBuilders =
                 let mutable finished = false
 
                 while not finished do
-                    match! current ct with
+                    // Off the SynchronizationContext: a caller that blocks on it would otherwise deadlock
+                    let! step = (current ct).ConfigureAwait(false)
+
+                    match step with
                     | Done value ->
                         result <- value
                         finished <- true
