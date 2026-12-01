@@ -94,10 +94,13 @@ module MailboxBuilders =
             | :? MailboxTask<'T> as mailboxTask -> mailboxTask.Step
             | _ ->
                 fun ct ->
-                    task {
-                        let! value = cancellableTask ct
-                        return Done value
-                    }
+                    if ct.IsCancellationRequested then
+                        Task.FromCanceled<TailStep<'T>>(ct)
+                    else
+                        task {
+                            let! value = cancellableTask ct
+                            return Done value
+                        }
 
     /// <exclude/>
     /// A CancellableTask as seen by <c>return!</c>, so it can be tail called.

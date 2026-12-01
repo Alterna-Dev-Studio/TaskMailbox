@@ -272,6 +272,54 @@ module MailboxBuilderTests =
 
                         Expect.equal count.contents 0 "Should run nothing"
                     }
+
+                testCaseTask
+                    "A token cancelled before the tail call does not run a foreign CancellableTask"
+                <| fun () ->
+                    let count = ref 0
+
+                    // A raw function, not a cancellableTask, so the callee itself checks nothing
+                    let foreign: CancellableTask<unit> =
+                        fun (_: CancellationToken) ->
+                            task {
+                                Interlocked.Increment(&count.contents)
+                                |> ignore
+                            }
+
+                    task {
+                        use cts = new CancellationTokenSource()
+
+                        let outer: CancellableTask<unit> =
+                            mailbox {
+                                cts.Cancel()
+                                return! foreign
+                            }
+
+                        do!
+                            Expect.completesWithin
+                                waitTime
+                                (Expect.throwsTaskT<OperationCanceledException>
+                                    (fun () -> outer cts.Token :> Task)
+                                    "Should fault with OperationCanceledException")
+                                "Should complete"
+
+                        Expect.equal count.contents 0 "Should not call the foreign callee"
+                    }
+
+                testCaseTask "A tail-called foreign CancellableTask gets the caller's token"
+                <| fun () ->
+                    task {
+                        use cts = new CancellationTokenSource()
+
+                        let foreign: CancellableTask<CancellationToken> =
+                            cancellableTask { return! CancellableTask.getCancellationToken () }
+
+                        let outer: CancellableTask<CancellationToken> = mailbox { return! foreign }
+
+                        let! seen = outer cts.Token
+
+                        Expect.equal seen cts.Token "Should pass the caller's token to the callee"
+                    }
             ]
 
             testList "mailbox { } agents" [
