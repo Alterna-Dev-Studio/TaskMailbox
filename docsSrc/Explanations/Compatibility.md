@@ -55,6 +55,14 @@ let rec loop () =
     }
 ```
 
+`return!` is a tail call only when the callee is a direct `mailbox` or `CancellableTask` value. A wrapped or curried callee is a bind. It grows the stack again, and the compiler does not warn:
+
+```fsharp
+return! loop n                                // tail call
+return! (loop n |> CancellableTask.map f)     // bind: the map wraps the callee
+return! (fun ct -> loop n ct)                 // bind: the fun wraps the callee
+```
+
 `mailbox { }` needs a statically compiled state machine. Where F# cannot compile one (warning FS3511), it throws `NotSupportedException`.
 
 ## Equivalent

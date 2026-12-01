@@ -48,6 +48,14 @@ let count = getCount CancellationToken.None
 
 Write recursive loops with `mailbox`, not `cancellableTask`: a task's `return!` is not a tail call, so each message would grow the stack and keep memory.
 
+`return!` is a tail call only when the callee is a direct `mailbox` or `CancellableTask` value. A wrapped or curried callee is a bind. It grows the stack again, and the compiler does not warn:
+
+```fsharp
+return! loop n                                // tail call
+return! (loop n |> CancellableTask.map f)     // bind: the map wraps the callee
+return! (fun ct -> loop n ct)                 // bind: the fun wraps the callee
+```
+
 `Scan` waits for a message a scanner matches, leaving messages it skips queued for later:
 
 ```fsharp
