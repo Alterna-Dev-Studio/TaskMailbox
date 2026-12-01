@@ -300,6 +300,44 @@ module MailboxBuilderTests =
                 <| fun () -> blocksOnContext (resumeOffContextLoop 3)
             ]
 
+            testList "ExecutionContext" [
+                testCaseTask
+                    "Known limitation: an AsyncLocal set in one step does not flow into the tail callee"
+                <| fun () ->
+                    let local = AsyncLocal<int>()
+                    let seen = ResizeArray<int>()
+
+                    let rec loop n : CancellableTask<unit> =
+                        mailbox {
+                            seen.Add local.Value
+                            local.Value <- n
+                            do! Task.Yield()
+
+                            if n < 3 then
+                                return! loop (n + 1)
+                        }
+
+                    task {
+                        local.Value <- -1
+
+                        do!
+                            Expect.completesWithin
+                                waitTime
+                                (loop 1 CancellationToken.None)
+                                "Should complete"
+
+                        // cancellableTask would see [ -1; 1; 2 ]; the tail callee starts from the driver's context
+                        Expect.equal
+                            (List.ofSeq seen)
+                            [
+                                -1
+                                -1
+                                -1
+                            ]
+                            "Each step should see the value the driver captured, not the caller's"
+                    }
+            ]
+
             testList "Cancellation" [
                 testCaseTask
                     "An already-cancelled token faults with OperationCanceledException and runs nothing"
