@@ -63,6 +63,8 @@ return! (loop n |> CancellableTask.map f)     // bind: the map wraps the callee
 return! (fun ct -> loop n ct)                 // bind: the fun wraps the callee
 ```
 
+A value set in an `AsyncLocal`, in `Activity.Current`, or in the culture in one iteration does not flow into the tail callee. `async` and `cancellableTask` flow these values. In an agent loop, a log scope set while one message is handled is not visible when the next message is handled. Set the value at the top of the loop body, or read it from the message.
+
 `mailbox { }` needs a statically compiled state machine. Where F# cannot compile one (warning FS3511), it throws `NotSupportedException`.
 
 ## Equivalent
