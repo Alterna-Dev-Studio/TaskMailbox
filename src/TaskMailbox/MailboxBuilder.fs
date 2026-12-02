@@ -75,7 +75,10 @@ module MailboxBuilders =
                 let mutable finished = false
 
                 while not finished do
-                    match! current ct with
+                    // Off the SynchronizationContext: a caller that blocks on it would otherwise deadlock
+                    let! step = (current ct).ConfigureAwait(false)
+
+                    match step with
                     | Done value ->
                         result <- value
                         finished <- true
@@ -94,10 +97,13 @@ module MailboxBuilders =
             | :? MailboxTask<'T> as mailboxTask -> mailboxTask.Step
             | _ ->
                 fun ct ->
-                    task {
-                        let! value = cancellableTask ct
-                        return Done value
-                    }
+                    if ct.IsCancellationRequested then
+                        Task.FromCanceled<TailStep<'T>>(ct)
+                    else
+                        task {
+                            let! value = cancellableTask ct
+                            return Done value
+                        }
 
     /// <exclude/>
     /// A CancellableTask as seen by <c>return!</c>, so it can be tail called.
@@ -110,6 +116,9 @@ module MailboxBuilders =
     /// </summary>
     /// <remarks>
     /// As in <c>async</c>, <c>return!</c> inside <c>try</c>, <c>use</c>, a loop, or followed by more code is not a tail call.
+    /// The callee must be a direct <c>mailbox</c> or <c>CancellableTask</c> value.
+    /// A wrapped or curried callee, such as <c>CancellableTask.map</c> or a <c>fun ct -> ...</c> wrapper, is a bind, not a tail call.
+    /// Values set in one step with <c>AsyncLocal</c>, <c>Activity.Current</c> or the culture do not flow into the tail callee.
     /// Only statically compiled state machines are supported.
     /// </remarks>
     type MailboxBuilder() =

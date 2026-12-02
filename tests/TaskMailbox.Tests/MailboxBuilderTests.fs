@@ -29,6 +29,51 @@ module MailboxBuilderTests =
             order.Add tag
         }
 
+    /// Resumes off the SynchronizationContext, so only Drive could post to it
+    let resumeOffContext: CancellableTask<int> =
+        mailbox {
+            do! Task.Delay(50).ConfigureAwait(false)
+            return 1
+        }
+
+    let rec resumeOffContextLoop n : CancellableTask<int> =
+        mailbox {
+            do! Task.Delay(20).ConfigureAwait(false)
+
+            if n = 0 then
+                return 1
+            else
+                return! resumeOffContextLoop (n - 1)
+        }
+
+    /// Blocks on `computation` on a thread that has a single-threaded SynchronizationContext.
+    /// Fails the test if the block does not end within waitTime.
+    let blocksOnContext (computation: CancellableTask<int>) =
+        task {
+            let result = tcs<int * int> ()
+
+            let th =
+                Thread(fun () ->
+                    try
+                        let ctx = SingleThreadContext()
+                        SynchronizationContext.SetSynchronizationContext ctx
+                        let value = (computation CancellationToken.None).Result
+                        result.SetResult(value, ctx.Posts)
+                    with e ->
+                        result.SetException e
+                )
+
+            th.IsBackground <- true
+            th.Start()
+
+            let! (value, posts) =
+                Expect.completesWithin waitTime result.Task "Blocking on .Result should complete"
+
+            th.Join()
+            Expect.equal value 1 "Should return the result"
+            Expect.equal posts 0 "Should not post to the SynchronizationContext"
+        }
+
     [<Tests>]
     let mailboxBuilderTests =
         testList "MailboxBuilder" [
@@ -246,6 +291,53 @@ module MailboxBuilderTests =
                     }
             ]
 
+            testList "SynchronizationContext" [
+                testCaseTask "Blocking on .Result under a SynchronizationContext completes"
+                <| fun () -> blocksOnContext resumeOffContext
+
+                testCaseTask
+                    "Blocking on .Result of a tail-recursive loop under a SynchronizationContext completes"
+                <| fun () -> blocksOnContext (resumeOffContextLoop 3)
+            ]
+
+            testList "ExecutionContext" [
+                testCaseTask
+                    "Known limitation: an AsyncLocal set in one step does not flow into the tail callee"
+                <| fun () ->
+                    let local = AsyncLocal<int>()
+                    let seen = ResizeArray<int>()
+
+                    let rec loop n : CancellableTask<unit> =
+                        mailbox {
+                            seen.Add local.Value
+                            local.Value <- n
+                            do! Task.Yield()
+
+                            if n < 3 then
+                                return! loop (n + 1)
+                        }
+
+                    task {
+                        local.Value <- -1
+
+                        do!
+                            Expect.completesWithin
+                                waitTime
+                                (loop 1 CancellationToken.None)
+                                "Should complete"
+
+                        // cancellableTask would see [ -1; 1; 2 ]; the tail callee starts from the driver's context
+                        Expect.equal
+                            (List.ofSeq seen)
+                            [
+                                -1
+                                -1
+                                -1
+                            ]
+                            "Each step should see the value the driver captured, not the caller's"
+                    }
+            ]
+
             testList "Cancellation" [
                 testCaseTask
                     "An already-cancelled token faults with OperationCanceledException and runs nothing"
@@ -271,6 +363,54 @@ module MailboxBuilderTests =
                                 "Should complete"
 
                         Expect.equal count.contents 0 "Should run nothing"
+                    }
+
+                testCaseTask
+                    "A token cancelled before the tail call does not run a foreign CancellableTask"
+                <| fun () ->
+                    let count = ref 0
+
+                    // A raw function, not a cancellableTask, so the callee itself checks nothing
+                    let foreign: CancellableTask<unit> =
+                        fun (_: CancellationToken) ->
+                            task {
+                                Interlocked.Increment(&count.contents)
+                                |> ignore
+                            }
+
+                    task {
+                        use cts = new CancellationTokenSource()
+
+                        let outer: CancellableTask<unit> =
+                            mailbox {
+                                cts.Cancel()
+                                return! foreign
+                            }
+
+                        do!
+                            Expect.completesWithin
+                                waitTime
+                                (Expect.throwsTaskT<OperationCanceledException>
+                                    (fun () -> outer cts.Token :> Task)
+                                    "Should fault with OperationCanceledException")
+                                "Should complete"
+
+                        Expect.equal count.contents 0 "Should not call the foreign callee"
+                    }
+
+                testCaseTask "A tail-called foreign CancellableTask gets the caller's token"
+                <| fun () ->
+                    task {
+                        use cts = new CancellationTokenSource()
+
+                        let foreign: CancellableTask<CancellationToken> =
+                            cancellableTask { return! CancellableTask.getCancellationToken () }
+
+                        let outer: CancellableTask<CancellationToken> = mailbox { return! foreign }
+
+                        let! seen = outer cts.Token
+
+                        Expect.equal seen cts.Token "Should pass the caller's token to the callee"
                     }
             ]
 
