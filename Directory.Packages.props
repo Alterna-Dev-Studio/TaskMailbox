@@ -12,8 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Main Package -->
-    <PackageVersion Include="FSharp.Core" Version="6.0.4" />
-    <PackageVersion Include="IcedTasks" Version="0.11.10" />
+    <PackageVersion Include="FSharp.Core" Version="10.0.103" />
+    <PackageVersion Include="IcedTasks" Version="0.12.0-pr90" />
 
     <!-- Benchmarks -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />

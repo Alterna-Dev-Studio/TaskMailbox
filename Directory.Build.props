@@ -19,7 +19,7 @@
 
     <PropertyGroup Condition=" '$(MSBuildProjectExtension)' == '.fsproj'">
         <DisableImplicitFSharpCoreReference>True</DisableImplicitFSharpCoreReference>
-        <LangVersion>8.0</LangVersion>
+        <LangVersion>10</LangVersion>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug'">

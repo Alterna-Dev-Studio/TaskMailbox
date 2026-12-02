@@ -47,7 +47,7 @@ type P99Column() =
                 else
                     value
 
-/// The shared configuration: net8.0 and net10.0 jobs, or with <c>quick</c> a single dry run on the host
+/// The shared configuration: a net10.0 job, or with <c>quick</c> a single dry run on the host
 /// runtime. Both run one invocation per iteration so <c>IterationSetup</c> works.
 type MailboxConfig(quick: bool) as this =
     inherit ManualConfig()
@@ -68,7 +68,7 @@ type MailboxConfig(quick: bool) as this =
                     .WithWarmupCount(3)
                     .WithIterationCount(20)
 
-            this.AddJob(job CoreRuntime.Core80, job CoreRuntime.Core10_0)
+            this.AddJob(job CoreRuntime.Core10_0)
             |> ignore
 
         this
