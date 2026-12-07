@@ -90,8 +90,8 @@ module TailCallTests =
     let tailCallTests =
         testList "CancellableTask tail calls" [
             testList "ReturnFrom" [
-                // Pending until IcedTasks ships PR #90 (ReturnFromFinal)
-                ptestCaseTask "Deep recursion does not grow the stack"
+                // Passes with IcedTasks PR #90 (ReturnFromFinal)
+                testCaseTask "Deep recursion does not grow the stack"
                 <| fun () ->
                     task {
                         let! result =
@@ -309,8 +309,8 @@ module TailCallTests =
                         do! Expect.completesWithin waitTime disposed.Task "Should end and dispose"
                     }
 
-                // Pending until IcedTasks ships PR #90 (ReturnFromFinal)
-                ptestCaseTask
+                // Passes with IcedTasks PR #90 (ReturnFromFinal)
+                testCaseTask
                     "Recursive loop does not retain memory per message"
                     (fun () ->
                         task {
