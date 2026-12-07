@@ -147,6 +147,7 @@ module TailCallTests =
                         cancellableTask {
                             seen.Add local.Value
                             local.Value <- n
+
                             if n % 75 = 0 then
                                 do! Task.Yield()
 
@@ -165,7 +166,8 @@ module TailCallTests =
 
                         Expect.equal
                             (List.ofSeq seen)
-                            (-1 :: [ 1 .. 149 ])
+                            (-1
+                             :: [ 1..149 ])
                             "Each iteration should see the value the iteration before it set"
                     }
             ]
