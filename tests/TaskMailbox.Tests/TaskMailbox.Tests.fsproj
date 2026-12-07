@@ -13,6 +13,7 @@
     <Compile Include="CompatibilityTests.fs" />
     <Compile Include="TaskMailboxProcessorTests.fs" />
     <Compile Include="MailboxBuilderTests.fs" />
+    <Compile Include="TailCallTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
   <ItemGroup>
